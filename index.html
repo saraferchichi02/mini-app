@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deezer Mini Player</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #121212; color: white; margin: 0; padding: 20px; }
+        #search { width: 100%; padding: 15px; font-size: 18px; margin-bottom: 20px; }
+        #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        .track { background: #1e1e1e; padding: 15px; border-radius: 8px; cursor: pointer; }
+        .track:hover { background: #2e2e2e; }
+        .cover { width: 100%; height: 200px; object-fit: cover; border-radius: 4px; }
+        .title { font-weight: bold; margin: 10px 0 5px; }
+        .artist { color: #b3b3b3; }
+        #player { position: fixed; bottom: 0; left: 0; right: 0; background: #181818; padding: 20px; display: none; }
+        #player.active { display: flex; align-items: center; gap: 20px; }
+        #audio { width: 0; height: 0; }
+        .controls button { background: none; border: none; color: white; font-size: 24px; cursor: pointer; }
+        .progress { flex: 1; height: 5px; background: #404040; border-radius: 3px; margin: 0 20px; }
+        .progress::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; background: #1db954; border-radius: 50%; }
+    </style>
+</head>
+<body>
+    <h1>🔊 Lecteur Musical Deezer</h1>
+    <input type="text" id="search" placeholder="Rechercher des musiques, artistes...">
+    <div id="results"></div>
+    
+    <div id="player" class="player">
+        <button id="prev">⏮</button>
+        <button id="playpause">▶</button>
+        <button id="next">⏭</button>
+        <div class="progress-container">
+            <input type="range" id="progress" class="progress" min="0" max="100" value="0">
+        </div>
+        <audio id="audio" preload="auto"></audio>
+        <div id="current-info"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'https://api.deezer.com/search?q=';
+        const searchInput = document.getElementById('search');
+        const results = document.getElementById('results');
+        const player = document.getElementById('player');
+        const audio = document.getElementById('audio');
+        const playpause = document.getElementById('playpause');
+        const progress = document.getElementById('progress');
+        const prev = document.getElementById('prev');
+        const next = document.getElementById('next');
+        const currentInfo = document.getElementById('current-info');
+
+        let tracks = [];
+        let currentIndex = 0;
+
+        searchInput.addEventListener('input', debounce(searchTracks, 500));
+        playpause.addEventListener('click', togglePlay);
+        audio.addEventListener('timeupdate', updateProgress);
+        audio.addEventListener('ended', nextTrack);
+        progress.addEventListener('input', seek);
+        prev.addEventListener('click', prevTrack);
+        next.addEventListener('click', nextTrack);
+
+        function debounce(func, delay) {
+            let timeout;
+            return (...args) => {
+                clearTimeout(timeout);
+                timeout = setTimeout(() => func(...args), delay);
+            };
+        }
+
+        async function searchTracks() {
+            const query = searchInput.value.trim();
+            if (!query) return results.innerHTML = '';
+            
+            try {
+                const res = await fetch(`${API_BASE}${encodeURIComponent(query)}`);
+                const data = await res.json();
+                tracks = data.data.slice(0, 20); // Limite à 20 résultats
+                displayTracks();
+            } catch (e) {
+                console.error('Erreur recherche:', e);
+            }
+        }
+
+        function displayTracks() {
+            results.innerHTML = tracks.map((track, i) => `
+                <div class="track" onclick="playTrack(${i})">
+                    <img class="cover" src="${track.album.cover_medium}" alt="${track.title}">
+                    <div class="title">${track.title}</div>
+                    <div class="artist">${track.artist.name}</div>
+                    <div>Album: ${track.album.title}</div>
+                </div>
+            `).join('');
+        }
+
+        function playTrack(index) {
+            currentIndex = index;
+            const track = tracks[index];
+            audio.src = track.preview || '';
+            currentInfo.innerHTML = `<strong>${track.title}</strong> - ${track.artist.name}`;
+            player.classList.add('active');
+            audio.play();
+            playpause.textContent = '⏸';
+        }
+
+        function togglePlay() {
+            if (audio.paused) {
+                audio.play();
+                playpause.textContent = '⏸';
+            } else {
+                audio.pause();
+                playpause.textContent = '▶';
+            }
+        }
+
+        function updateProgress() {
+            if (audio.duration) {
+                progress.value = (audio.currentTime / audio.duration) * 100;
+            }
+        }
+
+        function seek() {
+            audio.currentTime = (progress.value / 100) * audio.duration;
+        }
+
+        function nextTrack() {
+            currentIndex = (currentIndex + 1) % tracks.length;
+            playTrack(currentIndex);
+        }
+
+        function prevTrack() {
+            currentIndex = (currentIndex - 1 + tracks.length) % tracks.length;
+            playTrack(currentIndex);
+        }
+    </script>
+</body>
+</html>
